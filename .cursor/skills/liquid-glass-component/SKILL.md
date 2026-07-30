@@ -2,8 +2,9 @@
 name: liquid-glass-component
 description: >-
   Build, modify, and document LiquidGlass UI Web Components in this repository
-  following its LiquidGlassElement base class, design-token system, and static
-  Apple-style lighting model. Use when adding a new <liquid-glass-*> custom
+  following its LiquidGlassElement base class, design-token system, restrained
+  Apple-inspired lighting model, accessibility fallbacks, and release checks.
+  Use when adding a new liquid-glass-* custom
   element, changing the glass visuals or tokens, editing src/liquid-glass.js or
   src/liquid-glass.css, or updating the examples/index.html playground.
 ---
@@ -28,9 +29,12 @@ release conventions.
 - Components are registered with a guarded `customElements.define(...)` and
   exported at the bottom of `liquid-glass.js`.
 
-The lighting model is **static, like macOS**: a fixed light source from above.
-There is **no cursor tracking, no glare-follows-mouse, no 3D tilt**. Hover
-affects the element as a whole (lift + brighten).
+The Web implementation uses a restrained fixed top light and lets the backdrop
+inform the material. There is **no cursor tracking, glare-follows-mouse, noisy
+distortion, or 3D tilt**. Hover affects interactive surfaces as a whole.
+
+Before changing the optical treatment, read
+[`skills/liquid-glass-ui/references/design-guidelines.md`](../../../skills/liquid-glass-ui/references/design-guidelines.md).
 
 For the full API, token table, and refraction internals, read
 [reference.md](reference.md). For complete worked examples, read
@@ -52,15 +56,16 @@ Copy this checklist and track progress:
 - [ ] 3. Register with a guarded customElements.define + add to the export
 - [ ] 4. Demo it in examples/index.html
 - [ ] 5. Document it in README.md (and reference.md/examples.md if API changed)
-- [ ] 6. Validate: node scripts/validate.mjs && npm run check && prettier
+- [ ] 6. Validate: npm run validate && npm test && npm run format:check
 ```
 
 **Step 1 — Subclass.** Add the class in `src/liquid-glass.js` next to the other
 components. Override `styles()` (component CSS, scoped to the shadow root) and
-`body()` (the inner markup, placed inside `.lg__content`). Do **not** touch the
-constructor, `render()`, or `connectedCallback` — the base class owns them. If
-the element is configured by attributes, add `static get observedAttributes()`
-and an `attributeChangedCallback()` guarded by `this.shadowRoot.childElementCount`.
+`body()` (the inner markup, placed inside `.lg__content`). Keep the constructor
+and `render()` in the base class. Override `connectedCallback()` only when a
+component requires event delegation, and call `super.connectedCallback()`
+first. Extend `super.observedAttributes` for configured attributes; let the base
+`attributeChangedCallback()` re-render them.
 
 **Step 2 — Tokens + escaping.** Read visual values from `--lg-*` tokens (see
 [reference.md](reference.md)). Any attribute or dynamic value interpolated into
@@ -92,14 +97,16 @@ if (!customElements.get("liquid-glass-NAME")) {
 - Express every visual value as a `--lg-*` token; add a new token (and document
   it) rather than hard-coding a value that should be themeable.
 - Escape all interpolated markup (`escHTML` / `escAttr`).
+- Sanitize URL-bearing attributes with `sanitizeURL`.
 - Expose internals with `part="..."` where useful (`surface`, `sheen`, `control`).
-- Respect `prefers-reduced-motion` (handled by the base styles — keep it intact).
+- Preserve reduced-motion, reduced-transparency, contrast, forced-colors, and
+  no-backdrop-filter fallbacks.
 - Use `heading` (not `title`) for card-like text to avoid the native tooltip.
 
 **Don't**
 
-- Don't add pointer/mouse tracking, cursor-following glare, or 3D tilt — the
-  model is intentionally static and macOS-like.
+- Don't add pointer/mouse tracking, cursor-following glare, decorative wobble,
+  large hover jumps, or 3D tilt.
 - Don't use `feTurbulence`/noise for refraction; refraction is a smooth
   edge-lens displacement only (see [reference.md](reference.md)).
 - Don't leak styles outside the Shadow DOM or rely on global CSS for internals.
@@ -108,11 +115,12 @@ if (!customElements.get("liquid-glass-NAME")) {
 ## Validation
 
 ```bash
-node .cursor/skills/liquid-glass-component/scripts/validate.mjs   # project invariants
-npm run check                                                     # JS syntax
-npx prettier --check "src/**/*.{js,css}" "examples/**/*.html"     # formatting
+npm run validate
+npm run check
+npm test
+npm run format:check
 ```
 
-CI (`.github/workflows/ci.yml`) runs the syntax + format checks on every push,
-and `deploy.yml` publishes the playground to GitHub Pages from `main`. Keep both
-green.
+CI (`.github/workflows/ci.yml`) runs syntax, behavior, browser, package, Skill,
+invariant, and format checks on every push. `deploy.yml` publishes the
+playground to GitHub Pages from `main`. Keep both green.

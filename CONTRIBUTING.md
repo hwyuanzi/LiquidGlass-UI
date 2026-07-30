@@ -9,7 +9,7 @@ up takes seconds.
 **Requirements**
 
 - A modern browser (Chrome / Edge / Safari / Firefox).
-- Node.js **18+** — only used for the syntax check and Prettier.
+- Node.js **20+** for the development and browser checks.
 - Python 3 _or_ any static file server (to serve the playground locally).
 
 **Run the playground**
@@ -17,6 +17,7 @@ up takes seconds.
 ```bash
 git clone https://github.com/hwyuanzi/liquid-glass-ui.git
 cd liquid-glass-ui
+npm install
 npm run dev            # serves the repo on http://localhost:8080
 # open http://localhost:8080/examples/
 ```
@@ -28,37 +29,46 @@ npm run dev            # serves the repo on http://localhost:8080
 ## Before you open a PR
 
 ```bash
-npm run check                         # node --check on the engine
-npx prettier --write "src/**/*.{js,css}" "examples/**/*.html"
+npm run check
+npm test
+npm run test:browser
+npm run validate
+npm run format:check
 ```
 
-CI runs the same syntax check, an asset-presence check, and `prettier --check`,
-so formatting must be clean for the build to go green.
+CI runs the same syntax, behavior, invariant, package, Skill, and format checks.
 
 ## Project layout
 
-| Path | What it is |
-| --- | --- |
-| `src/liquid-glass.css` | Design tokens + utility classes (the single source of truth for the look). |
-| `src/liquid-glass.js` | The `LiquidGlassElement` base class + the three custom elements. |
-| `examples/index.html` | The interactive playground. |
+| Path                                    | What it is                                                                 |
+| --------------------------------------- | -------------------------------------------------------------------------- |
+| `src/liquid-glass.css`                  | Design tokens + utility classes (the single source of truth for the look). |
+| `src/liquid-glass.js`                   | The `LiquidGlassElement` base class + the three custom elements.           |
+| `src/liquid-glass.d.ts`                 | TypeScript declarations and custom-element tag map.                        |
+| `examples/index.html`                   | The interactive playground.                                                |
+| `skills/liquid-glass-ui`                | Portable end-user Agent Skill.                                             |
+| `.cursor/skills/liquid-glass-component` | Repository-maintenance Skill and validator.                                |
 
 ## Adding a new component
 
 1. Subclass `LiquidGlassElement` in `src/liquid-glass.js`.
 2. Override `styles()` (component-specific CSS) and `body()` (the slotted markup).
-   The base class already provides the glass surface, the fixed specular
-   bevel + top sheen, whole-element hover, and the optional edge refraction.
+   The base class already provides the glass surface, restrained specular
+   bevel + top sheen, interactive response, and optional edge refraction.
 3. Register it with a guarded `customElements.define(...)`.
 4. Demo it in `examples/index.html` and document it in the README.
 
 ## Coding conventions
 
 - No runtime dependencies. Keep it vanilla.
-- Escape any value interpolated into `innerHTML` (`escHTML` / `escAttr`).
+- Escape any value interpolated into `innerHTML` (`escHTML` / `escAttr`) and
+  sanitize URL-bearing values with `sanitizeURL`.
 - Read everything visual from a CSS custom property so the whole system stays
   themeable from `:root`.
-- Respect `prefers-reduced-motion`.
+- Preserve reduced-motion, reduced-transparency, increased-contrast,
+  forced-colors, and no-backdrop-filter behavior.
+- Keep interaction restrained: no cursor tracking, 3D tilt, decorative wobble,
+  noisy displacement, or permanent `will-change`.
 
 ## Reporting bugs
 

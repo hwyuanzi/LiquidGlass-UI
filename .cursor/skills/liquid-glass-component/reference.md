@@ -23,11 +23,7 @@ If the component is configured by attributes, declare them and re-render:
 
 ```js
 static get observedAttributes() {
-  return ["heading", "href"]; // whatever the component reads
-}
-attributeChangedCallback() {
-  // Guard: ignore the initial pre-connect attribute upgrades.
-  if (this.shadowRoot.childElementCount) this.render();
+  return [...super.observedAttributes, "heading", "href"];
 }
 ```
 
@@ -53,12 +49,12 @@ attributeChangedCallback() {
 
 | Attribute          | Type    | Effect                                                                                                                                                    |
 | ------------------ | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `appearance`       | string  | `clear` or `tinted`; omitted uses the balanced default material.                                                                                          |
+| `interactive`      | boolean | Makes a generic surface use the restrained whole-surface hover response. Cards and buttons opt in automatically.                                          |
 | `refraction`       | boolean | Enables the smooth edge-lens backdrop displacement. Chromium-class engines only (feature-detected via `SUPPORTS_REFRACTION`); silently skipped elsewhere. |
-| `refraction-scale` | number  | Edge-lens displacement strength in px. Default `18`.                                                                                                      |
+| `refraction-scale` | number  | Edge-lens displacement strength in px, clamped to `0–32`. Default `12`.                                                                                   |
 
-> Changing `refraction` at runtime is **not** an observed attribute. The
-> playground re-applies it by calling `element.render()` after toggling the
-> attribute.
+Shared attributes are observed by the base class and update at runtime.
 
 ## Escaping helpers
 
@@ -81,41 +77,42 @@ Override on `:root`, a wrapper, or a single element
 (`<liquid-glass style="--lg-blur: 12px">`). When a component needs a new
 themeable value, add a token here and document it — do not hard-code it.
 
-| Token                      | Default                             | Controls                                     |
-| -------------------------- | ----------------------------------- | -------------------------------------------- |
-| `--lg-ease`                | `cubic-bezier(0.16, 1, 0.3, 1)`     | Standard decelerate curve.                   |
-| `--lg-ease-spring`         | `cubic-bezier(0.34, 1.56, 0.64, 1)` | Springy curve (e.g. card icon).              |
-| `--lg-duration`            | `0.55s`                             | Base transition time.                        |
-| `--lg-duration-fast`       | `0.28s`                             | Fast transition (pills/buttons).             |
-| `--lg-radius`              | `28px`                              | Corner radius.                               |
-| `--lg-radius-pill`         | `999px`                             | Pill radius (buttons).                       |
-| `--lg-pad`                 | `32px`                              | Default inner padding.                       |
-| `--lg-tint`                | `255, 255, 255`                     | Glass tint (RGB triplet).                    |
-| `--lg-tint-strength`       | `0.1`                               | Fill opacity.                                |
-| `--lg-blur`                | `22px`                              | Backdrop blur radius.                        |
-| `--lg-saturate`            | `180%`                              | Chroma recovery after blur.                  |
-| `--lg-brightness`          | `108%`                              | Luminosity lift.                             |
-| `--lg-fill`                | derived                             | Gradient fill (recomputed from tint tokens). |
-| `--lg-border`              | `rgba(255,255,255,0.28)`            | Edge stroke.                                 |
-| `--lg-rim`                 | `rgba(255,255,255,0.55)`            | Bright specular bevel (top).                 |
-| `--lg-rim-low`             | `rgba(255,255,255,0.05)`            | Faded rim around the body.                   |
-| `--lg-specular`            | inset shadow                        | Inner top highlight.                         |
-| `--lg-occlusion`           | inset shadow                        | Inner bottom occlusion.                      |
-| `--lg-shadow`              | layered                             | Ambient drop shadow.                         |
-| `--lg-sheen`               | `0.16`                              | Strength of the fixed top-light sheen (0–1). |
-| `--lg-hover-tint-strength` | `0.16`                              | Fill opacity on hover.                       |
-| `--lg-hover-border`        | `rgba(255,255,255,0.5)`             | Edge on hover.                               |
-| `--lg-hover-lift`          | `-6px`                              | Vertical lift on hover.                      |
-| `--lg-hover-scale`         | `1.012`                             | Scale on hover.                              |
-| `--lg-hover-shadow`        | layered                             | Shadow on hover.                             |
-| `--lg-font`                | Plus Jakarta Sans stack             | Type family.                                 |
-| `--lg-ink`                 | `#ffffff`                           | Primary text.                                |
-| `--lg-ink-soft`            | `rgba(255,255,255,0.78)`            | Secondary text.                              |
+| Token                      | Default                         | Controls                                     |
+| -------------------------- | ------------------------------- | -------------------------------------------- |
+| `--lg-ease`                | `cubic-bezier(0.16, 1, 0.3, 1)` | Standard decelerate curve.                   |
+| `--lg-duration`            | `0.24s`                         | Base transition time.                        |
+| `--lg-duration-fast`       | `0.18s`                         | Fast transition (pills/buttons).             |
+| `--lg-radius`              | `24px`                          | Corner radius.                               |
+| `--lg-radius-pill`         | `999px`                         | Pill radius (buttons).                       |
+| `--lg-pad`                 | `28px`                          | Default inner padding.                       |
+| `--lg-tint`                | `255, 255, 255`                 | Glass tint (RGB triplet).                    |
+| `--lg-tint-strength`       | `0.075`                         | Fill opacity.                                |
+| `--lg-blur`                | `18px`                          | Backdrop blur radius.                        |
+| `--lg-saturate`            | `135%`                          | Chroma recovery after blur.                  |
+| `--lg-brightness`          | `104%`                          | Luminosity lift.                             |
+| `--lg-fallback-opacity`    | `0.88`                          | Opaque fallback material strength.           |
+| `--lg-fill`                | derived                         | Gradient fill (recomputed from tint tokens). |
+| `--lg-border`              | `rgba(255,255,255,0.20)`        | Edge stroke.                                 |
+| `--lg-rim`                 | `rgba(255,255,255,0.34)`        | Restrained specular bevel (top).             |
+| `--lg-rim-low`             | `rgba(255,255,255,0.035)`       | Faded rim around the body.                   |
+| `--lg-specular`            | inset shadow                    | Inner top highlight.                         |
+| `--lg-occlusion`           | inset shadow                    | Inner bottom occlusion.                      |
+| `--lg-shadow`              | layered                         | Ambient drop shadow.                         |
+| `--lg-sheen`               | `0.1`                           | Strength of the fixed top-light sheen (0–1). |
+| `--lg-hover-tint-strength` | `0.105`                         | Fill opacity on hover.                       |
+| `--lg-hover-border`        | `rgba(255,255,255,0.34)`        | Edge on hover.                               |
+| `--lg-hover-lift`          | `-2px`                          | Vertical lift on hover.                      |
+| `--lg-hover-scale`         | `1.003`                         | Scale on hover.                              |
+| `--lg-hover-shadow`        | layered                         | Shadow on hover.                             |
+| `--lg-font`                | System font stack               | Type family.                                 |
+| `--lg-ink`                 | `#ffffff`                       | Primary text.                                |
+| `--lg-ink-soft`            | `rgba(255,255,255,0.76)`        | Secondary text.                              |
 
 Presets / utilities:
 
 - `.lg-on-light` — wrapper preset for glass over **bright** backdrops (darker
   internals, brighter rim, stronger sheen).
+- `.lg-clear` / `.lg-tinted` — lower and higher material density presets.
 - `.lg-surface` — utility class to give a plain element the glass look without a
   web component.
 

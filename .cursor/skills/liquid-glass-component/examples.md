@@ -126,9 +126,11 @@ Add a row to the components table and an attributes table:
 ### 6. Validate
 
 ```bash
-node .cursor/skills/liquid-glass-component/scripts/validate.mjs
+npm run validate
 npm run check
-npx prettier --write "src/**/*.{js,css}" "examples/**/*.html"
+npm test
+npm run test:browser
+npm run format:check
 ```
 
 ## Usage snippets

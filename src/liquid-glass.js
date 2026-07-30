@@ -4,15 +4,15 @@
  * A tiny (dependency-free) layer of native Custom Elements that render
  * Apple-style "liquid glass" surfaces. Everything is built on three ideas:
  *
- *   1. A static specular model — a fixed light source from above gives a
- *      bright top bevel and a soft top sheen. The surface reacts to hover as a
- *      whole (lift + brighten), like macOS — nothing tracks the cursor.
+ *   1. A restrained specular model — a fixed light source from above gives a
+ *      subtle top bevel and sheen. Interactive surfaces respond as a whole;
+ *      nothing tracks the cursor.
  *   2. Optional optical refraction — a smooth edge-lens SVG displacement filter
  *      applied to the *backdrop* so content behind the glass bends only at the
  *      curved edges (the detail most CSS glassmorphism misses).
- *   3. Strict encapsulation — each element lives in its own Shadow DOM and is
- *      promoted to its own GPU compositor layer, so blur stays cheap while the
- *      page scrolls.
+ *   3. Strict encapsulation — each element lives in its own Shadow DOM, avoids
+ *      permanent compositor hints, and degrades cleanly when an optical feature
+ *      is unavailable.
  *
  * Public elements:  <liquid-glass>  <liquid-glass-card>  <liquid-glass-button>
  */
@@ -20,9 +20,17 @@
 /* feDisplacementMap on a *backdrop* filter only paints in Chromium-class
  * engines today, so refraction is treated as a progressive enhancement. */
 const SUPPORTS_REFRACTION =
-  typeof CSS !== "undefined" &&
-  CSS.supports &&
-  CSS.supports("backdrop-filter", "url(#x)");
+  typeof globalThis.CSS !== "undefined" &&
+  globalThis.CSS.supports?.("backdrop-filter", "url(#x)");
+
+const HTMLElementBase = globalThis.HTMLElement ?? class {};
+const SHARED_ATTRIBUTES = [
+  "appearance",
+  "interactive",
+  "refraction",
+  "refraction-scale",
+];
+const SAFE_URL_PROTOCOLS = new Set(["http:", "https:", "mailto:", "tel:"]);
 
 let FILTER_UID = 0;
 
@@ -86,11 +94,34 @@ const escAttr = (value) =>
       })[ch],
   );
 
+/* Attribute escaping does not make a javascript: URL safe. Keep relative,
+ * fragment, HTTP(S), mail and telephone links; replace every other explicit
+ * protocol with a harmless fragment. */
+const sanitizeURL = (value) => {
+  const raw = String(value ?? "").trim();
+  if (!raw) return "#";
+
+  const protocolProbe = raw.replace(/[\u0000-\u0020\u007f]+/g, "");
+  const scheme = protocolProbe.match(/^([a-z][a-z\d+.-]*):/i)?.[1];
+  if (scheme && !SAFE_URL_PROTOCOLS.has(`${scheme.toLowerCase()}:`)) return "#";
+  return raw;
+};
+
+const clampNumber = (value, fallback, min, max) => {
+  const number = Number(value);
+  return Number.isFinite(number)
+    ? Math.min(max, Math.max(min, number))
+    : fallback;
+};
+
+const sanitizeButtonType = (value) =>
+  ["button", "reset", "submit"].includes(value) ? value : "button";
+
 /* The shared visual layer. Component subclasses only add layout on top.
  *
- * The lighting model is *static*, like macOS: a fixed light source from above
- * gives a bright top bevel and a soft top sheen. Nothing tracks the cursor —
- * the surface simply lifts and brightens as a whole on hover. */
+ * A consistent top light creates a restrained bevel and sheen while the
+ * backdrop supplies environmental color. Nothing tracks the cursor; only
+ * interactive surfaces use the subtle whole-material hover response. */
 const BASE_STYLES = `
   :host {
     display: block;
@@ -112,7 +143,6 @@ const BASE_STYLES = `
     backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-saturate)) brightness(var(--lg-brightness));
     overflow: hidden;
     transform: translate3d(0, var(--_ty), 0) scale(var(--_sc));
-    will-change: transform, box-shadow, background;
     transition:
       transform var(--lg-duration) var(--lg-ease),
       box-shadow var(--lg-duration) var(--lg-ease),
@@ -134,7 +164,7 @@ const BASE_STYLES = `
       var(--lg-rim) 0%,
       var(--lg-rim-low) 35%,
       var(--lg-rim-low) 72%,
-      color-mix(in srgb, var(--lg-rim) 60%, transparent) 100%
+      color-mix(in srgb, var(--lg-rim) 42%, transparent) 100%
     );
     -webkit-mask:
       linear-gradient(#000 0 0) content-box,
@@ -144,7 +174,7 @@ const BASE_STYLES = `
       linear-gradient(#000 0 0) content-box,
       linear-gradient(#000 0 0);
     mask-composite: exclude;
-    opacity: 0.85;
+    opacity: 0.72;
     pointer-events: none;
     z-index: 3;
     transition: opacity var(--lg-duration) var(--lg-ease);
@@ -160,7 +190,7 @@ const BASE_STYLES = `
       rgba(255, 255, 255, var(--lg-sheen)) 0%,
       rgba(255, 255, 255, 0) 42%
     );
-    opacity: 0.9;
+    opacity: 0.78;
     pointer-events: none;
     transition: opacity var(--lg-duration) var(--lg-ease);
     z-index: 2;
@@ -172,22 +202,35 @@ const BASE_STYLES = `
     display: block;
   }
 
-  /* Hover / focus: the whole element reacts — a gentle lift + brighter glass
-     and edges. No cursor tracking. */
-  :host(:hover) .lg,
-  :host(:focus-within) .lg {
-    --_ty: var(--lg-hover-lift);
-    --_sc: var(--lg-hover-scale);
-    /* Re-deriving --lg-fill with a stronger tint deepens the glass on hover. */
-    --lg-tint-strength: var(--lg-hover-tint-strength);
-    background: var(--lg-fill);
-    border-color: var(--lg-hover-border);
-    box-shadow: var(--lg-hover-shadow), var(--lg-specular);
+  /* Only interactive surfaces lift. Focus keeps geometry stable. */
+  @media (hover: hover) and (pointer: fine) {
+    :host(:hover) .lg--interactive {
+      --_ty: var(--lg-hover-lift);
+      --_sc: var(--lg-hover-scale);
+      --lg-tint-strength: var(--lg-hover-tint-strength);
+      background: var(--lg-fill);
+      border-color: var(--lg-hover-border);
+      box-shadow: var(--lg-hover-shadow), var(--lg-specular), var(--lg-occlusion);
+    }
+    :host(:hover) .lg--interactive::after,
+    :host(:hover) .lg--interactive .lg__sheen { opacity: 0.9; }
   }
-  :host(:hover) .lg::after,
-  :host(:focus-within) .lg::after { opacity: 1; }
-  :host(:hover) .lg__sheen,
-  :host(:focus-within) .lg__sheen { opacity: 1; }
+
+  :host(:focus-within) .lg--interactive {
+    border-color: var(--lg-hover-border);
+    box-shadow: var(--lg-shadow), var(--lg-specular), var(--lg-occlusion);
+  }
+
+  :host([appearance="clear"]) {
+    --lg-tint-strength: 0.045;
+    --lg-border: rgba(255,255,255,0.16);
+    --lg-sheen: 0.065;
+  }
+  :host([appearance="tinted"]) {
+    --lg-tint: 225, 231, 242;
+    --lg-tint-strength: 0.15;
+    --lg-saturate: 120%;
+  }
 
   /* Refraction enhancement: bend the backdrop with a displacement map. */
   .lg--refract {
@@ -197,15 +240,44 @@ const BASE_STYLES = `
 
   .lg__filter { position: absolute; width: 0; height: 0; pointer-events: none; }
 
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .lg { background: rgba(var(--lg-tint), var(--lg-fallback-opacity)); }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .lg { transition-duration: 0.001s; }
   }
+
+  @media (prefers-reduced-transparency: reduce) {
+    .lg {
+      background: rgba(var(--lg-tint), var(--lg-fallback-opacity));
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .lg {
+      background: Canvas;
+      border-color: CanvasText;
+      box-shadow: none;
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+    .lg::after, .lg__sheen { display: none; }
+  }
 `;
 
-class LiquidGlassElement extends HTMLElement {
+class LiquidGlassElement extends HTMLElementBase {
+  static get observedAttributes() {
+    return SHARED_ATTRIBUTES;
+  }
+
+  static interactive = false;
+
   constructor() {
     super();
-    this.attachShadow({ mode: "open" });
+    this.attachShadow?.({ mode: "open" });
   }
 
   /* Subclasses override these two. */
@@ -221,10 +293,17 @@ class LiquidGlassElement extends HTMLElement {
     this.render();
   }
 
+  attributeChangedCallback() {
+    if (this.shadowRoot?.childElementCount) this.render();
+  }
+
   render() {
+    if (!this.shadowRoot) return;
     const refract = this.hasAttribute("refraction") && SUPPORTS_REFRACTION;
     const uid = `lg-refract-${++FILTER_UID}`;
-    const scale = Number(this.getAttribute("refraction-scale")) || 18;
+    const scale = clampNumber(this.getAttribute("refraction-scale"), 12, 0, 32);
+    const interactive =
+      this.constructor.interactive || this.hasAttribute("interactive");
 
     // `color-interpolation-filters="sRGB"` keeps 128 a true neutral, so the
     // flat centre of the map produces zero displacement (linearRGB would shift
@@ -248,7 +327,7 @@ class LiquidGlassElement extends HTMLElement {
     this.shadowRoot.innerHTML = `
       ${filterSvg}
       <style>${BASE_STYLES}${this.styles()}</style>
-      <div class="lg${refract ? " lg--refract" : ""}" part="surface">
+      <div class="lg${refract ? " lg--refract" : ""}${interactive ? " lg--interactive" : ""}" part="surface">
         <div class="lg__sheen" part="sheen"></div>
         <div class="lg__content">${this.body()}</div>
       </div>`;
@@ -275,11 +354,17 @@ class LiquidGlass extends LiquidGlassElement {
 /* <liquid-glass-card> — icon + title + description + action pill.        */
 /* --------------------------------------------------------------------- */
 class LiquidGlassCard extends LiquidGlassElement {
+  static interactive = true;
+
   static get observedAttributes() {
-    return ["heading", "title", "link", "cta"];
-  }
-  attributeChangedCallback() {
-    if (this.shadowRoot.childElementCount) this.render();
+    return [
+      ...super.observedAttributes,
+      "heading",
+      "title",
+      "link",
+      "cta",
+      "target",
+    ];
   }
 
   styles() {
@@ -297,9 +382,11 @@ class LiquidGlassCard extends LiquidGlassElement {
         background: rgba(255,255,255,0.08);
         border: 1px solid rgba(255,255,255,0.18);
         box-shadow: inset 0 1px 2px rgba(255,255,255,0.22);
-        transition: transform var(--lg-duration) var(--lg-ease-spring);
+        transition: transform var(--lg-duration) var(--lg-ease);
       }
-      :host(:hover) .icon { transform: rotate(-3deg) scale(1.06); }
+      @media (hover: hover) and (pointer: fine) {
+        :host(:hover) .icon { transform: scale(1.015); }
+      }
       ::slotted([slot="icon"]) {
         width: 84px; height: 84px;
         filter: drop-shadow(0 6px 16px rgba(0,0,0,0.35));
@@ -325,13 +412,21 @@ class LiquidGlassCard extends LiquidGlassElement {
         background: rgba(255,255,255,0.16);
         border: 1px solid rgba(255,255,255,0.26);
         box-shadow: inset 0 1px 1px rgba(255,255,255,0.2);
-        transition: all var(--lg-duration-fast) var(--lg-ease);
+        transition:
+          background var(--lg-duration-fast) var(--lg-ease),
+          border-color var(--lg-duration-fast) var(--lg-ease),
+          box-shadow var(--lg-duration-fast) var(--lg-ease),
+          color var(--lg-duration-fast) var(--lg-ease);
       }
       .pill:hover {
-        background: rgba(255,255,255,0.95); color: #0b0d16;
-        border-color: #fff; box-shadow: 0 8px 20px rgba(255,255,255,0.28);
+        background: rgba(255,255,255,0.24);
+        border-color: rgba(255,255,255,0.42);
+        box-shadow: inset 0 1px 1px rgba(255,255,255,0.26);
       }
-      .pill:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+      .pill:focus-visible {
+        outline: 2px solid var(--lg-focus-ring);
+        outline-offset: -3px;
+      }
       .pill svg { width: 15px; height: 15px; }
       @media (max-width: 640px) {
         .row { flex-direction: column; align-items: flex-start; gap: 22px; }
@@ -349,8 +444,12 @@ class LiquidGlassCard extends LiquidGlassElement {
       this.getAttribute("heading") ||
       this.getAttribute("title") ||
       "Untitled Project";
-    const link = this.getAttribute("link") || "#";
+    const link = sanitizeURL(this.getAttribute("link") || "#");
     const cta = this.getAttribute("cta") || "Explore Project";
+    const target = this.getAttribute("target");
+    const targetAttrs = target
+      ? ` target="${escAttr(target)}"${target.toLowerCase() === "_blank" ? ' rel="noopener noreferrer"' : ""}`
+      : "";
     const arrow = `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
     return `
       <div class="row">
@@ -359,7 +458,7 @@ class LiquidGlassCard extends LiquidGlassElement {
           <h3 class="title">${escHTML(heading)}</h3>
           <p class="desc"><slot name="description"></slot></p>
           <div class="actions">
-            <a class="pill" href="${escAttr(link)}" target="_blank" rel="noopener noreferrer">${escHTML(cta)} ${arrow}</a>
+            <a class="pill" href="${escAttr(link)}"${targetAttrs}>${escHTML(cta)} ${arrow}</a>
           </div>
         </div>
       </div>`;
@@ -370,11 +469,17 @@ class LiquidGlassCard extends LiquidGlassElement {
 /* <liquid-glass-button> — a pill-shaped glass control.                   */
 /* --------------------------------------------------------------------- */
 class LiquidGlassButton extends LiquidGlassElement {
+  static interactive = true;
+
   static get observedAttributes() {
-    return ["href"];
-  }
-  attributeChangedCallback() {
-    if (this.shadowRoot.childElementCount) this.render();
+    return [
+      ...super.observedAttributes,
+      "aria-label",
+      "disabled",
+      "href",
+      "target",
+      "type",
+    ];
   }
 
   styles() {
@@ -388,29 +493,61 @@ class LiquidGlassButton extends LiquidGlassElement {
         letter-spacing: 0.2px; cursor: pointer; text-decoration: none;
         white-space: nowrap;
       }
-      .control:focus-visible { outline: 2px solid #fff; outline-offset: 4px; border-radius: inherit; }
+      .control:focus-visible {
+        outline: 2px solid var(--lg-focus-ring);
+        outline-offset: -3px;
+        border-radius: inherit;
+      }
+      .control[disabled],
+      .control[aria-disabled="true"] {
+        cursor: default;
+        opacity: 0.48;
+        pointer-events: none;
+      }
       ::slotted(svg) { width: 18px; height: 18px; }
     `;
   }
 
   body() {
-    const href = this.getAttribute("href");
+    const href = this.hasAttribute("href")
+      ? sanitizeURL(this.getAttribute("href"))
+      : null;
+    const disabled = this.hasAttribute("disabled");
+    const label = this.getAttribute("aria-label");
+    const labelAttr = label ? ` aria-label="${escAttr(label)}"` : "";
     const tag = href ? "a" : "button";
-    const attrs = href
-      ? `href="${escAttr(href)}" target="_blank" rel="noopener noreferrer"`
-      : `type="button"`;
-    return `<${tag} class="control" part="control" ${attrs}><slot></slot></${tag}>`;
+    let attrs;
+    if (href) {
+      const target = this.getAttribute("target");
+      const targetAttrs = target
+        ? ` target="${escAttr(target)}"${target.toLowerCase() === "_blank" ? ' rel="noopener noreferrer"' : ""}`
+        : "";
+      attrs = `href="${escAttr(href)}"${targetAttrs}${disabled ? ' aria-disabled="true" tabindex="-1"' : ""}`;
+    } else {
+      const type = sanitizeButtonType(this.getAttribute("type") || "button");
+      attrs = `type="${escAttr(type)}"${disabled ? " disabled" : ""}`;
+    }
+    return `<${tag} class="control" part="control" ${attrs}${labelAttr}><slot></slot></${tag}>`;
   }
 }
 
-if (!customElements.get("liquid-glass")) {
-  customElements.define("liquid-glass", LiquidGlass);
-}
-if (!customElements.get("liquid-glass-card")) {
-  customElements.define("liquid-glass-card", LiquidGlassCard);
-}
-if (!customElements.get("liquid-glass-button")) {
-  customElements.define("liquid-glass-button", LiquidGlassButton);
+if (typeof globalThis.customElements !== "undefined") {
+  if (!globalThis.customElements.get("liquid-glass")) {
+    globalThis.customElements.define("liquid-glass", LiquidGlass);
+  }
+  if (!globalThis.customElements.get("liquid-glass-card")) {
+    globalThis.customElements.define("liquid-glass-card", LiquidGlassCard);
+  }
+  if (!globalThis.customElements.get("liquid-glass-button")) {
+    globalThis.customElements.define("liquid-glass-button", LiquidGlassButton);
+  }
 }
 
-export { LiquidGlass, LiquidGlassCard, LiquidGlassButton, LiquidGlassElement };
+export {
+  LiquidGlass,
+  LiquidGlassButton,
+  LiquidGlassCard,
+  LiquidGlassElement,
+  clampNumber,
+  sanitizeURL,
+};

@@ -4,13 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>LiquidGlass UI — Playground</title>
-
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
-      rel="stylesheet"
-    />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
 
     <link rel="stylesheet" href="../src/liquid-glass.css" />
     <style>
@@ -454,11 +448,11 @@
 
       <header class="hero">
         <span class="eyebrow">Native Web Components · Zero dependencies</span>
-        <h1>Glass that bends<br />the light behind it.</h1>
+        <h1>Glass that keeps <br />content in focus.</h1>
         <p>
-          A high-performance, framework-agnostic glassmorphic UI library with
-          fixed specular highlights and true edge refraction — built entirely on
-          the Custom Elements &amp; Shadow DOM APIs.
+          A framework-agnostic optical material with restrained highlights,
+          adaptive accessibility fallbacks, and optional edge refraction — built
+          entirely on Custom Elements &amp; Shadow DOM.
         </p>
         <div class="cta-row">
           <liquid-glass-button
@@ -549,10 +543,9 @@
               />
             </svg>
             <span slot="description">
-              An exploration of <strong>GPU compositor layers</strong> and
-              paint-thread isolation — measuring how
-              <strong>will-change</strong> promotion keeps backdrop blur locked
-              at 120fps during scroll.
+              An exploration of <strong>progressive optical materials</strong>
+              — balancing backdrop blur, edge refraction, accessibility
+              fallbacks, and predictable performance across browsers.
             </span>
           </liquid-glass-card>
         </div>
@@ -583,9 +576,7 @@
             </svg>
             With icon
           </liquid-glass-button>
-          <liquid-glass-button
-            style="--lg-tint-strength: 0.22; --lg-sheen: 0.3"
-          >
+          <liquid-glass-button appearance="tinted">
             <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <path
                 d="M12 2l2.9 6.3 6.9.7-5.2 4.6 1.5 6.8L12 17.8 5.9 20.4l1.5-6.8L2.2 9l6.9-.7L12 2z"
@@ -621,10 +612,10 @@
             <liquid-glass>
               <div class="feature">
                 <div class="glyph">🪞</div>
-                <h3>Fixed specular</h3>
+                <h3>Restrained specular</h3>
                 <p>
-                  A single light source from above — a bright top bevel and soft
-                  sheen, never a cursor-chasing spotlight.
+                  A consistent top light adds a subtle bevel and sheen without a
+                  cursor-chasing spotlight.
                 </p>
               </div>
             </liquid-glass>
@@ -641,10 +632,10 @@
             <liquid-glass>
               <div class="feature">
                 <div class="glyph">⚡</div>
-                <h3>GPU promoted</h3>
+                <h3>Adaptive fallback</h3>
                 <p>
-                  Each surface gets its own compositor layer, keeping backdrop
-                  blur cheap during scroll.
+                  The material remains legible with reduced transparency, forced
+                  colors, or no backdrop-filter support.
                 </p>
               </div>
             </liquid-glass>
@@ -673,24 +664,24 @@
           </div>
 
           <div class="ctl">
-            <label>Blur <b id="v-blur">22px</b></label>
-            <input id="blur" type="range" min="0" max="50" value="22" />
+            <label>Blur <b id="v-blur">18px</b></label>
+            <input id="blur" type="range" min="0" max="40" value="18" />
           </div>
           <div class="ctl">
-            <label>Saturation <b id="v-sat">180%</b></label>
-            <input id="sat" type="range" min="100" max="320" value="180" />
+            <label>Saturation <b id="v-sat">135%</b></label>
+            <input id="sat" type="range" min="100" max="220" value="135" />
           </div>
           <div class="ctl">
-            <label>Tint <b id="v-tint">0.10</b></label>
-            <input id="tint" type="range" min="0" max="40" value="10" />
+            <label>Tint <b id="v-tint">0.08</b></label>
+            <input id="tint" type="range" min="0" max="30" value="8" />
           </div>
           <div class="ctl">
-            <label>Sheen <b id="v-sheen">0.16</b></label>
-            <input id="sheen" type="range" min="0" max="50" value="16" />
+            <label>Sheen <b id="v-sheen">0.10</b></label>
+            <input id="sheen" type="range" min="0" max="30" value="10" />
           </div>
           <div class="ctl">
-            <label>Radius <b id="v-rad">28px</b></label>
-            <input id="rad" type="range" min="0" max="60" value="28" />
+            <label>Radius <b id="v-rad">24px</b></label>
+            <input id="rad" type="range" min="0" max="48" value="24" />
           </div>
 
           <div class="toggle">
@@ -738,7 +729,7 @@
           .forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
       });
 
-      // ---- Refraction toggle (re-renders each glass element) -------------
+      // ---- Refraction toggle ---------------------------------------------
       const glassNodes = () =>
         document.querySelectorAll(
           "liquid-glass, liquid-glass-card, liquid-glass-button",
@@ -747,7 +738,6 @@
         glassNodes().forEach((el) => {
           if (e.target.checked) el.setAttribute("refraction", "");
           else el.removeAttribute("refraction");
-          el.render();
         });
       });
     </script>
